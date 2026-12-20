@@ -42,12 +42,11 @@
       },
       "duration": {
         "title": "Duration",
-        "description": "Duration of a change in minutes, after that the lamp returns to its schedule.",
+        "description": "Duration of a change in minutes (1 to 1439), after that the lamp returns to its schedule.",
         "type": "integer",
         "required": false,
         "default": 60,
-        "minimum": 1,
-        "maximum": 1439
+        "minimum": 1
       },
       "timeout": {
         "title": "Timeout",
