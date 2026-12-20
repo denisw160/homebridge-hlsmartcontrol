@@ -33,6 +33,22 @@
         "required": false,
         "default": false
       },
+      "scheduleSwitch": {
+        "title": "Schedule switch",
+        "description": "Add a second switch to return to the schedule of the SmartControl.",
+        "type": "boolean",
+        "required": false,
+        "default": false
+      },
+      "duration": {
+        "title": "Duration",
+        "description": "Duration of a change in minutes, after that the lamp returns to its schedule.",
+        "type": "integer",
+        "required": false,
+        "default": 60,
+        "minimum": 1,
+        "maximum": 1439
+      },
       "timeout": {
         "title": "Timeout",
         "description": "Maximum time in milliseconds to wait for each response. Increase it if the Wi-Fi signal is weak.",

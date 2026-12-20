@@ -129,3 +129,67 @@ describe('lightbulb', () => {
     expect(await Promise.all([get('Hue'), get('Saturation'), get('Brightness')])).toEqual([120, 100, 50]);
   });
 });
+
+describe('duration', () => {
+  it.each([[undefined, '01:00'], [5, '00:05'], [150, '02:30'], [1439, '23:59'], [0, '01:00'], [1440, '01:00'], ['x', '01:00']])(
+    'uses %j as %s', async (duration, expected) => {
+      create({ duration });
+      await set('On', true);
+      expect(mockup.duration).toBe(expected);
+    });
+});
+
+describe('schedule switch', () => {
+  let schedule: Service;
+  const getSchedule = () => schedule.getCharacteristic(api.hap.Characteristic.On).handleGetRequest();
+  const setSchedule = (value: boolean) => schedule.getCharacteristic(api.hap.Characteristic.On).handleSetRequest(value);
+
+  beforeEach(() => {
+    mockup.scheduled = mockup.channels = [0, 0, 30, 0];
+    schedule = create({ color: true, scheduleSwitch: true }).getServices()[2];
+  });
+
+  it('is only available if configured', () => {
+    expect(create().getServices()).toHaveLength(2);
+  });
+
+  it('can be added to one accessory together with the main switch', () => {
+    const accessory = new api.hap.Accessory('Lamp', api.hap.uuid.generate('Lamp'));
+    const services = create({ scheduleSwitch: true }).getServices().slice(1);
+    services.forEach((s) => accessory.addService(s));
+    expect(accessory.services).toEqual(expect.arrayContaining(services));
+  });
+
+  it('returns to the schedule and updates the light', async () => {
+    expect(await getSchedule()).toBe(true);
+    await set('On', false);
+    expect(await getSchedule()).toBe(false);
+    expect(schedule.getCharacteristic(api.hap.Characteristic.On).value).toBe(false);
+
+    await setSchedule(true);
+    expect(mockup.manual).toBe(false);
+    expect(await getSchedule()).toBe(true);
+    expect(service.getCharacteristic(api.hap.Characteristic.On).value).toBe(true);
+    expect(service.getCharacteristic(api.hap.Characteristic.Hue).value).toBe(120);
+  });
+
+  it('keeps the current light if it is turned off', async () => {
+    await setSchedule(false);
+    expect(mockup.manual).toBe(true);
+    expect(mockup.channels).toEqual([0, 0, 30, 0]);
+    mockup.requests.length = 0;
+    await setSchedule(false);
+    expect(mockup.requests.filter((request) => request.startsWith('POST'))).toEqual([]);
+  });
+
+  it('wins over other changes of a scene', async () => {
+    await Promise.all([set('On', true), set('Hue', 0), setSchedule(true)]);
+    expect(mockup.manual).toBe(false);
+    expect(colorRequests()).toEqual([]);
+  });
+
+  it('reports errors', async () => {
+    mockup.status = 500;
+    await expect(setSchedule(true)).rejects.toBe(api.hap.HAPStatus.SERVICE_COMMUNICATION_FAILURE);
+  });
+});

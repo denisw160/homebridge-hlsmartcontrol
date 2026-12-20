@@ -20,10 +20,12 @@ import { SmartControlClient } from './smartcontrol';
  * This plugin add the HeliaLux as a switch to the Homebridge. The switch show the status of the lamp.
  * Is the lamp on, if the light / rgb values are greater than 0. Otherwise the switch is off.
  * If the lamp is off, you can turn the lights. The values for light and rgb are set to 100%. This state
- * is enabled for 1h (service mode), than the lamp return to the programmed profile.
+ * is enabled for the configured duration (default 1h), than the lamp return to the programmed profile.
  *
  */
 let hap: HAP;
+
+const DEFAULT_DURATION = 60;
 
 /**
  * Initializer function called when the plugin is loaded.
@@ -38,6 +40,7 @@ export default (api: API): void => {
  */
 interface Change extends Partial<Hsv> {
   on?: boolean;
+  schedule?: boolean;
 }
 
 class HLSmartControlSwitch implements AccessoryPlugin {
@@ -53,10 +56,13 @@ class HLSmartControlSwitch implements AccessoryPlugin {
 
   private readonly switchService: Service;
   private readonly informationService: Service;
+  private readonly scheduleService?: Service;
+  private readonly publishers: Array<() => void> = [];
 
   // Cached state of the lamp
   private channels: Channels = CHANNELS_OFF;
   private hsv: Hsv = { h: 0, s: 0, v: 0 };
+  private manual = false;
   private lastRefreshMills = 0;
 
   // Running and waiting requests
@@ -78,6 +84,7 @@ class HLSmartControlSwitch implements AccessoryPlugin {
       port: config.port || 80,
       timeout: config.timeout || 1000,
       debug: config.debug || false,
+      duration: this.getDuration(config.duration),
     });
 
     const { Characteristic, Service } = hap;
@@ -89,11 +96,20 @@ class HLSmartControlSwitch implements AccessoryPlugin {
       this.switchService = new Service.Switch(this.name);
     }
 
-    this.bind(Characteristic.On, () => isOn(this.channels), (value) => ({ on: value as boolean }));
+    this.bind(this.switchService, Characteristic.On, () => isOn(this.channels), (value) => ({ on: value as boolean }));
     if (config.color) {
-      this.bind(Characteristic.Brightness, () => this.hsv.v, (value) => ({ v: value as number }));
-      this.bind(Characteristic.Hue, () => this.hsv.h, (value) => ({ h: value as number }));
-      this.bind(Characteristic.Saturation, () => this.hsv.s, (value) => ({ s: value as number }));
+      this.bind(this.switchService, Characteristic.Brightness, () => this.hsv.v, (value) => ({ v: value as number }));
+      this.bind(this.switchService, Characteristic.Hue, () => this.hsv.h, (value) => ({ h: value as number }));
+      this.bind(this.switchService, Characteristic.Saturation, () => this.hsv.s, (value) => ({ s: value as number }));
+    }
+
+    if (config.scheduleSwitch) {
+      const scheduleName = this.name + ' Schedule';
+      this.scheduleService = new Service.Switch(scheduleName, 'schedule');
+      // The Home app needs this to show different names for the services of one accessory
+      this.scheduleService.addOptionalCharacteristic(Characteristic.ConfiguredName);
+      this.scheduleService.setCharacteristic(Characteristic.ConfiguredName, scheduleName);
+      this.bind(this.scheduleService, Characteristic.On, () => !this.manual, (value) => ({ schedule: value as boolean }));
     }
 
     this.informationService = new Service.AccessoryInformation()
@@ -120,21 +136,39 @@ class HLSmartControlSwitch implements AccessoryPlugin {
     return [
       this.informationService,
       this.switchService,
+      ...(this.scheduleService ? [this.scheduleService] : []),
     ];
   }
 
   /**
+   * Get the valid duration of the manual mode in minutes, the SmartControl supports less than 24h.
+   */
+  private getDuration(duration: unknown): number {
+    if (duration === undefined || duration === null) {
+      return DEFAULT_DURATION;
+    }
+    if (typeof duration === 'number' && Number.isInteger(duration) && duration >= 1 && duration < 24 * 60) {
+      return duration;
+    }
+    this.log.warn('Invalid duration "' + duration + '", use ' + DEFAULT_DURATION + ' minutes');
+    return DEFAULT_DURATION;
+  }
+
+  /**
    * Connect a characteristic with the state of the lamp.
+   * @param service Service with the characteristic
    * @param type Characteristic
    * @param read returns the value from the cached state
    * @param toChange converts the value from HomeKit to a change
    */
   private bind(
+    service: Service,
     type: WithUUID<new () => Characteristic>,
     read: () => CharacteristicValue,
     toChange: (value: CharacteristicValue) => Change,
   ): void {
-    this.switchService.getCharacteristic(type)
+    this.publishers.push(() => service.updateCharacteristic(type, read()));
+    service.getCharacteristic(type)
       .onGet(async () => {
         await this.reportErrors('query of the light state', this.refresh());
         return read();
@@ -182,7 +216,8 @@ class HLSmartControlSwitch implements AccessoryPlugin {
     if (Date.now() - this.lastRefreshMills < this.cacheTimeMills) {
       return;
     }
-    const channels = await this.client.getChannels();
+    const { channels, manual } = await this.client.getState();
+    this.manual = manual;
     // Keep the exact color from HomeKit, if the lamp still shows it
     if (!equalChannels(channels, this.channels)) {
       this.channels = channels;
@@ -205,7 +240,13 @@ class HLSmartControlSwitch implements AccessoryPlugin {
           this.change = {};
           this.changing = undefined;
           return this.applyChange(collected);
-        }));
+        }))
+        .then(() => {
+          // Show the result in all characteristics, unless HomeKit already requested the next change
+          if (!this.changing) {
+            this.publishers.forEach((publish) => publish());
+          }
+        });
     }
     return this.changing;
   }
@@ -213,7 +254,9 @@ class HLSmartControlSwitch implements AccessoryPlugin {
   private async applyChange(change: Change): Promise<void> {
     const hasColor = change.h !== undefined || change.s !== undefined || change.v !== undefined;
 
-    if (change.on === false) {
+    if (change.schedule) {
+      await this.resumeSchedule();
+    } else if (change.on === false) {
       await this.setLight(CHANNELS_OFF, { ...this.hsv, ...change, v: 0 });
     } else if (hasColor) {
       await this.loadState();
@@ -231,8 +274,27 @@ class HLSmartControlSwitch implements AccessoryPlugin {
         hsv.v = 100;
       }
       await this.setLight(hsvToChannels(hsv), hsv);
+    } else if (change.schedule === false && change.on === undefined) {
+      // Leave the schedule: keep the current light
+      await this.loadState();
+      if (!this.manual) {
+        await this.setLight(this.channels, this.hsv);
+      }
     } else {
       await this.setLight(CHANNELS_FULL, channelsToHsv(CHANNELS_FULL));
+    }
+  }
+
+  private async resumeSchedule(): Promise<void> {
+    this.lastRefreshMills = 0;
+    await this.client.resumeSchedule();
+    this.manual = false;
+    this.log.info('Lamp returned to its schedule');
+    try {
+      await this.loadState();
+    } catch (error) {
+      // The change was successful, the next query gets the state
+      this.log.debug('Unable to query the light after returning to the schedule: ' + error);
     }
   }
 
@@ -240,6 +302,7 @@ class HLSmartControlSwitch implements AccessoryPlugin {
     // The state of the lamp is unknown until the next query, even if the request fails
     this.lastRefreshMills = 0;
     await this.client.setChannels(channels);
+    this.manual = true;
     this.channels = channels;
     this.hsv = { h: hsv.h, s: hsv.s, v: hsv.v };
     this.log.info('Light was set to ' + (isOn(channels) ? 'ON' : 'OFF'), channels);

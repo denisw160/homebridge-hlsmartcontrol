@@ -10,6 +10,7 @@ The plugin connects the **HeliaLux SmartControl** to [Homebridge](https://homebr
 
 - Turn the lamp on and off, or show its current state
 - Optional: choose color and brightness
+- Optional: a switch to return to the schedule of the SmartControl
 - Works locally, without a cloud
 
 This is a private project and not an official product of Juwel.
@@ -56,6 +57,8 @@ Restart Homebridge after changing the configuration.
 | `host`      | string  | required | IP address or hostname of the SmartControl, without `http://`              |
 | `port`      | number  | `80`     | Port of the SmartControl                                                   |
 | `color`     | boolean | `false`  | `false`: simple switch, `true`: light with color and brightness            |
+| `scheduleSwitch` | boolean | `false` | Adds a second switch to return to the schedule, see [below](#return-to-the-schedule) |
+| `duration`  | number  | `60`     | Duration of a change in minutes (1 to 1439), can end up to one minute early |
 | `timeout`   | number  | `1000`   | Maximum time in milliseconds to wait for each response of the SmartControl |
 | `serial`    | string  |          | Serial number shown in the Home app, only for information                  |
 | `debug`     | boolean | `false`  | Write all requests and responses to the Homebridge log                     |
@@ -69,12 +72,23 @@ Restart Homebridge after changing the configuration.
 | Choose a color or brightness (`color: true`)    | Only the colored LEDs are used, the white LEDs are turned off     |
 | Choose only a color while the lamp is off       | The lamp stays off, the color is used for the next brightness     |
 
-**Every change lasts for one hour.** The plugin switches the SmartControl to its manual mode for this time. After that the
-lamp returns to the profile which is programmed in the SmartControl. This also applies to turning off: the lamp can turn
-on again after one hour.
+**Every change lasts for one hour**, or as long as configured with `duration`. The plugin switches the SmartControl to its
+manual mode for this time. After that the lamp returns to the profile which is programmed in the SmartControl. This also
+applies to turning off: the lamp can turn on again after this time.
 
 The lamp is shown as on if at least one LED is on, no matter if by HomeKit or by the programmed profile. The state is
 queried when the Home app asks for it, at most every 5 seconds.
+
+### Return to the schedule
+
+With `"scheduleSwitch": true` the lamp gets a second switch. Its name is the name of the lamp followed by `Schedule`.
+
+- **On:** The lamp follows the schedule of the SmartControl. Turn it on to end a manual change before its time is up.
+- **Off:** The light was changed manually. If you turn the switch off yourself, the current light is kept for the
+  configured duration.
+
+The switch changes by itself when you control the lamp. In a scene it wins over the other settings of the lamp if it is
+turned on.
 
 ### Full light and colors at the same time
 
@@ -114,7 +128,7 @@ of the other one.
 
 **The lamp changes back by itself**
 
-This is the manual mode, which ends after one hour. See [How it works](#how-it-works).
+This is the manual mode, which ends after one hour or the configured `duration`. See [How it works](#how-it-works).
 
 **The light turns off or changes its color while the web page of the SmartControl is open**
 

@@ -2,6 +2,13 @@
 
 ## 1.3.0 (not released yet)
 
+### Added
+
+- Option `duration` to choose how long a change lasts
+  ([#26](https://github.com/denisw160/homebridge-hlsmartcontrol/issues/26))
+- Option `scheduleSwitch` to add a switch which returns to the schedule of the SmartControl
+  ([#26](https://github.com/denisw160/homebridge-hlsmartcontrol/issues/26))
+
 ### Fixed
 
 - The lamp no longer turns off if only the hue is changed after a restart of Homebridge

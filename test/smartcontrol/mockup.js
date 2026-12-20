@@ -8,7 +8,9 @@ class SmartControlMockup {
 
   constructor() {
     this.manual = false;
+    this.duration = '01:00';
     this.channels = [0, 0, 0, 0]; // white, blue, green, red
+    this.scheduled = [0, 0, 0, 0]; // channels shown after the end of the manual mode
     this.requests = []; // received requests, e.g. 'POST /color action=1&ch1=0...'
     this.statusVars = undefined; // overrides the response of /statusvars.js
     this.status = 200; // set to e.g. 500 to simulate errors
@@ -60,7 +62,11 @@ class SmartControlMockup {
 
     if (method === 'POST' && url === '/stat' && ['10', '14'].includes(data.get('action'))) {
       if (data.get('action') === '14') {
+        if (this.manual && data.get('cswi') !== 'true') {
+          this.channels = this.scheduled;
+        }
         this.manual = data.get('cswi') === 'true';
+        this.duration = data.get('ctime');
       } else if (this.manual) {
         // Like the real device: the query sets the channels in manual mode, missing values are 0
         this.channels = ['ch1', 'ch2', 'ch3', 'ch4'].map((name) => Number(data.get(name)));
@@ -68,7 +74,7 @@ class SmartControlMockup {
       const cswi = this.manual ? 'true' : '';
       return [200, 'application/json', JSON.stringify({
         'A': { 'action': data.get('action') },
-        'S': { 'dtime': '850', 'stime': 850, 'cINT': 0, 'cMOT': 0, 'tswi': '', cswi, 'ttime': '01:00', 'ctime': '01:00' },
+        'S': { 'dtime': '850', 'stime': 850, 'cINT': 0, 'cMOT': 0, 'tswi': '', cswi, 'ttime': '01:00', 'ctime': this.duration },
         'C': color,
       })];
     }

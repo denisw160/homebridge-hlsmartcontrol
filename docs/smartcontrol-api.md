@@ -124,7 +124,8 @@ Then set the channels:
 - `POST /color` is ignored if the manual mode is off. The response is still `200 OK`.
 - Channels sent together with `action=14` were ignored in the test, so both requests are necessary.
 - The response contains the values from before the change. The new values are visible in `statusvars.js` right after it.
-- `ctime` accepts other durations, for example `00:30`.
+- `ctime` accepts durations from `00:01` to `23:59`. The device counts whole minutes of its clock, so the mode can end up to
+  one minute early.
 
 ### Return to the schedule
 
