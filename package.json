@@ -21,7 +21,8 @@
   "files": [
     "dist",
     "config.schema.json",
-    "LICENSE"
+    "LICENSE",
+    "CHANGELOG.md"
   ],
   "scripts": {
     "clean": "rimraf ./dist",

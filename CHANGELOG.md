@@ -1,0 +1,55 @@
+# Changelog
+
+## 1.3.0 (not released yet)
+
+### Fixed
+
+- The lamp no longer turns off if only the hue is changed after a restart of Homebridge
+- Colors stay pure at full brightness instead of turning white
+- Simultaneous changes of color and brightness are sent as one change, without wrong colors in between
+- An unreadable response of the SmartControl is reported as an error instead of "off"
+
+### Changed
+
+- If only a color is chosen while the lamp is off, the lamp stays off and remembers the color
+- The white LEDs are included in the displayed color and brightness
+- Tested with Homebridge 1.8 and 2
+- Extended documentation and descriptions in the settings
+
+### Internal
+
+- Automatic tests, new mockup and publishing with npm trusted publishing
+
+## 1.2.3 (2022-11-04)
+
+- Fix problems with versions
+
+## 1.2.2 (2022-10-25)
+
+- Set compatibility to Node.js 16 or later
+
+## 1.2.1 (2022-10-25)
+
+- Add option `serial`
+
+## 1.2.0 (2022-05-24)
+
+- Add option `color` to choose the color of the lamp
+  ([#9](https://github.com/denisw160/homebridge-hlsmartcontrol/issues/9))
+
+## 1.1.2 (2022-05-24)
+
+- Update the build process
+
+## 1.1.1 (2022-05-24)
+
+- Maintenance release with updated versions
+
+## 1.1.0 (2021-05-08)
+
+- Support firmware v2.1.0 of the SmartControl, the state is now queried with `statusvars.js`
+- Update to the latest version of Homebridge
+
+## 1.0.0 (2020-06-03)
+
+- First release

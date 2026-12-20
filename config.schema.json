@@ -7,41 +7,48 @@
     "properties": {
       "name": {
         "title": "Name",
+        "description": "Name of the lamp in the Home app.",
         "type": "string",
         "required": true,
         "default": "HeliaLux SmartControl"
       },
       "serial": {
         "title": "Serial",
+        "description": "Serial number shown in the Home app, only for information.",
         "type": "string",
         "required": false,
         "default": "Default Serial"
       },
       "debug": {
         "title": "Debug",
+        "description": "Write all requests and responses to the Homebridge log.",
         "type": "boolean",
         "required": false,
         "default": false
       },
       "color": {
         "title": "Enable color",
+        "description": "Show the lamp as a light with color and brightness instead of a simple switch. Colors do not use the white LEDs.",
         "type": "boolean",
         "required": false,
         "default": false
       },
       "timeout": {
         "title": "Timeout",
+        "description": "Maximum time in milliseconds to wait for each response. Increase it if the Wi-Fi signal is weak.",
         "type": "number",
         "required": false,
         "default": 1000
       },
       "host": {
         "title": "Host",
+        "description": "IP address or hostname of the SmartControl, without http://.",
         "type": "string",
         "required": true
       },
       "port": {
         "title": "Port",
+        "description": "Port of the SmartControl, usually 80.",
         "type": "number",
         "required": false,
         "default": 80
