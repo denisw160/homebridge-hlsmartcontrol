@@ -116,10 +116,10 @@ of the other one.
 
 This is the manual mode, which ends after one hour. See [How it works](#how-it-works).
 
-**The light turns off when I open the web page of the SmartControl**
+**The light turns off or changes its color while the web page of the SmartControl is open**
 
-The web page can reset the values to 0 if they were changed by HomeKit before. This is a known behavior of the
-SmartControl, the plugin can not prevent it.
+The status page sends its own values to the lamp every second and overwrites the color from HomeKit. Close the page while
+you control the lamp with HomeKit. See [Conflicts with the web page](docs/smartcontrol-api.md#conflicts-with-the-web-page).
 
 **The color is gone after turning off and on**
 

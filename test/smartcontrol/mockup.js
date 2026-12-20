@@ -61,10 +61,14 @@ class SmartControlMockup {
     if (method === 'POST' && url === '/stat' && ['10', '14'].includes(data.get('action'))) {
       if (data.get('action') === '14') {
         this.manual = data.get('cswi') === 'true';
+      } else if (this.manual) {
+        // Like the real device: the query sets the channels in manual mode, missing values are 0
+        this.channels = ['ch1', 'ch2', 'ch3', 'ch4'].map((name) => Number(data.get(name)));
       }
+      const cswi = this.manual ? 'true' : '';
       return [200, 'application/json', JSON.stringify({
-        'A': { 'action': '10' },
-        'S': { 'dtime': '14:10', 'stime': 850, 'tswi': '', 'cswi': this.manual, 'ttime': '01:00', 'ctime': '01:00' },
+        'A': { 'action': data.get('action') },
+        'S': { 'dtime': '850', 'stime': 850, 'cINT': 0, 'cMOT': 0, 'tswi': '', cswi, 'ttime': '01:00', 'ctime': '01:00' },
         'C': color,
       })];
     }
