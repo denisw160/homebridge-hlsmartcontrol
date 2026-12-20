@@ -1,127 +1,97 @@
 const http = require('http');
-const qs = require('querystring');
-
-module.exports = SmartControlMockup;
 
 /**
- * Create new constructor for the mockup.
- * @constructor
+ * Mockup of the Juwel HeliaLux SmartControl.
+ * Start it with "npm run mockup" or use it in the tests.
  */
-function SmartControlMockup() {
-  this.port = 8888;
-  this.manual = false;
-  this.color = 0;
+class SmartControlMockup {
+
+  constructor() {
+    this.manual = false;
+    this.channels = [0, 0, 0, 0]; // white, blue, green, red
+    this.requests = []; // received requests, e.g. 'POST /color action=1&ch1=0...'
+    this.statusVars = undefined; // overrides the response of /statusvars.js
+    this.status = 200; // set to e.g. 500 to simulate errors
+    this.delay = 0; // delay of the responses in ms
+    this.server = http.createServer((request, response) => this.handleRequest(request, response));
+  }
+
+  /**
+   * Start the server.
+   * @param port Port, 0 for any free port
+   * @returns Promise with the used port
+   */
+  start(port = 0) {
+    return new Promise((resolve, reject) => {
+      this.server.once('error', reject);
+      this.server.listen(port, '127.0.0.1', () => resolve(this.server.address().port));
+    });
+  }
+
+  stop() {
+    return new Promise((resolve) => {
+      this.server.close(resolve);
+      this.server.closeAllConnections();
+    });
+  }
+
+  handleRequest(request, response) {
+    let body = '';
+    request.on('data', (data) => body += data);
+    request.on('end', () => {
+      this.requests.push(`${request.method} ${request.url} ${body}`.trim());
+      const [status, type, content] = this.status === 200
+        ? this.createResponse(request.method, request.url, new URLSearchParams(body))
+        : [this.status, 'text/html', 'Error'];
+      setTimeout(() => {
+        response.writeHead(status, { 'Content-Type': type });
+        response.end(content);
+      }, this.delay);
+    });
+  }
+
+  createResponse(method, url, data) {
+    const color = { 'no': 4, 'ch': this.channels };
+
+    if (method === 'GET' && url === '/statusvars.js') {
+      return [200, 'application/javascript', this.statusVars ?? 'lang=0;lamp=\'4Ch\';profNum=4;profile=\'Test\';'
+        + `tsimtime=817;tsimact=0;csimact=${this.manual ? 1 : 0};brightness=[${this.channels}];times=[0,900,1439];`];
+    }
+
+    if (method === 'POST' && url === '/stat' && ['10', '14'].includes(data.get('action'))) {
+      if (data.get('action') === '14') {
+        this.manual = data.get('cswi') === 'true';
+      }
+      return [200, 'application/json', JSON.stringify({
+        'A': { 'action': '10' },
+        'S': { 'dtime': '14:10', 'stime': 850, 'tswi': '', 'cswi': this.manual, 'ttime': '01:00', 'ctime': '01:00' },
+        'C': color,
+      })];
+    }
+
+    if (method === 'POST' && url === '/color' && data.get('action') === '1') {
+      // The colors can only be changed in manual mode
+      if (this.manual) {
+        this.channels = ['ch1', 'ch2', 'ch3', 'ch4'].map((name) => Number(data.get(name)));
+      }
+      return [200, 'application/json', JSON.stringify({
+        'A': { 'action': '01' },
+        'C': { 'no': 4, 'ch': this.channels },
+      })];
+    }
+
+    return [405, 'text/html', 'Invalid request'];
+  }
+
 }
 
-/**
- * Start the server.
- */
-SmartControlMockup.prototype.start = function () {
-  http.createServer(this.handleRequest.bind(this)).listen(this.port);
-  console.log('SmartControl Mockup listening on ' + this.port + '...');
-};
+module.exports = { SmartControlMockup };
 
-/**
- * Handle the incoming requests from the clients.
- * @param request Request
- * @param response Response
- */
-SmartControlMockup.prototype.handleRequest = function (request, response) {
-  if (request.method !== 'POST') {
-    response.writeHead(405, {'Content-Type': 'text/html'});
-    response.write('Method Not Allowed');
-    response.end();
-
-    console.log('Someone tried to access the server without a POST request');
-    return;
-  }
-
-  // Handle requests
-  const that = this;
-  let body = '';
-
-  request.on('data', function (data) {
-    body += data;
+if (require.main === module) {
+  const mockup = new SmartControlMockup();
+  mockup.server.on('request', (request, response) => {
+    response.on('finish', () => console.log(`${mockup.requests.at(-1)} => ${response.statusCode} [${mockup.channels}]`));
   });
-
-  function writeStateResponse() {
-    response.writeHead(200, {'Content-Type': 'application/json'});
-    let result = {
-      'A': {
-        'action': '10',
-      },
-      'S': {
-        'dtime': '14:10',
-        'stime': 850,
-        'tswi': '',
-        'cswi': that.manual,
-        'ttime': '01:00',
-        'ctime': '01:00',
-      },
-      'C': {
-        'no': 4,
-        'ch': [
-          that.color,
-          that.color,
-          that.color,
-          that.color,
-        ],
-      },
-    };
-    response.write(JSON.stringify(result));
-    response.end();
-  }
-
-  function writeColorResponse() {
-    response.writeHead(200, {'Content-Type': 'application/json'});
-    let result = {
-      'A': {
-        'action': '01',
-      },
-      'C': {
-        'no': 4,
-        'ch': [
-          that.color,
-          that.color,
-          that.color,
-          that.color,
-        ],
-      },
-    };
-    response.write(JSON.stringify(result));
-    response.end();
-  }
-
-  request.on('end', function () {
-    // Parse the request body
-    let data = qs.parse(body);
-
-    // Handle actions and returns
-    if (request.url === '/stat' && data.action === '10') {
-      console.log('Query for light state - manual: ' + that.manual + ' / color: ' + that.color);
-      writeStateResponse();
-
-    } else if (request.url === '/stat' && data.action === '14' && data.cswi !== undefined && data.ctime !== undefined) {
-      that.manual = data.cswi;
-      console.log('Updating light state - manual: ' + that.manual + ' / color: ' + that.color);
-      writeStateResponse();
-
-    } else if (request.url === '/color' && data.action === '1' && data.ch1 !== undefined && data.ch2 !== undefined && data.ch3 !== undefined && data.ch4 !== undefined) {
-      that.color = data.ch1;
-      console.log('Updating light color - manual: ' + that.manual + ' / color: ' + that.color);
-      writeColorResponse();
-
-    } else {
-      // Invalid request
-      response.writeHead(405, {'Content-Type': 'text/html'});
-      response.write('Invalid request');
-      response.end();
-
-      console.log('Someone tried to access the server with an invalid POST request');
-    }
-  });
-};
-
-// Start the Mockup
-const mockup = new SmartControlMockup();
-mockup.start();
+  mockup.start(Number(process.env.PORT) || 8888)
+    .then((port) => console.log(`SmartControl Mockup listening on ${port}...`));
+}

@@ -10,7 +10,7 @@ A homebridge plugin for Juwel HeliaLux SmartControl (https://www.juwel-aquarium.
 This plugin is also published on npm like regular plugins, so you can easily run them in your
 local homebridge instance. Install it as usual.
 
-The plugin is written in Typescript and require at least homebridge v1.4.0. It is a fork of the
+The plugin is written in Typescript and require at least homebridge v1.5.0. It is a fork of the
 [homebridge example accessory](https://github.com/homebridge/homebridge-examples/tree/master/accessory-example-typescript).
 To build the plugin run the following commands in the main plugin directory (this directory). The template for
 a Homebridge plugin can found in this [repo](https://github.com/homebridge/homebridge-plugin-template).
@@ -63,6 +63,26 @@ You can now start developing Homebridge instance with this command:
 
 Make sure that your Homebridge configuration exists in your home (`~/.homebridge/config.json`). You found a sample
 under `test/homebridge/config.json`.
+
+## Test without a lamp
+
+Run the automatic tests (they use a mockup of the SmartControl):
+
+    npm test
+
+You can also start the mockup to try out the plugin in Homebridge. It listens on port 8888 like in the sample
+configuration:
+
+    npm run mockup
+
+## Release a new version
+
+1. Set the new version with `npm version --no-git-tag-version <version>`, commit and push it.
+2. Create a GitHub release with the version as tag (for example `1.3.0`).
+
+The release is published to npm automatically. Versions like `1.4.0-beta.1` are published with the npm tag `beta`.
+This requires that the workflow `publish.yml` is configured as
+[trusted publisher](https://docs.npmjs.com/trusted-publishers) on npmjs.com.
 
 ## Watch for changes and build automatically
 
