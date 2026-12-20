@@ -5,76 +5,157 @@
 [![License][license-image]][license-url]
 [![Build][build-image]][build-url]
 
-A homebridge plugin for Juwel HeliaLux SmartControl (https://www.juwel-aquarium.de/).
+Control the aquarium lamp [Juwel HeliaLux](https://www.juwel-aquarium.de/) with the Apple Home app and Siri.
+The plugin connects the **HeliaLux SmartControl** to [Homebridge](https://homebridge.io) over your local network.
 
-This plugin is also published on npm like regular plugins, so you can easily run them in your
-local homebridge instance. Install it as usual.
+- Turn the lamp on and off, or show its current state
+- Optional: choose color and brightness
+- Optional: a switch to return to the schedule of the SmartControl
+- Works locally, without a cloud
 
-The plugin is written in Typescript and require at least homebridge v1.4.0. It is a fork of the
-[homebridge example accessory](https://github.com/homebridge/homebridge-examples/tree/master/accessory-example-typescript).
-To build the plugin run the following commands in the main plugin directory (this directory). The template for
-a Homebridge plugin can found in this [repo](https://github.com/homebridge/homebridge-plugin-template).
+This is a private project and not an official product of Juwel.
 
-Run this command once to install all dependencies required by the plugin:
+## Requirements
 
-    npm install
+- Juwel HeliaLux SmartControl in the same network as Homebridge (developed with firmware v2.1.0)
+- Homebridge 1.5 or later, including 2.x
+- Node.js 16 or later (automatically tested with 22, 24 and 26)
 
-After that run the following command to compile the Typescript files into Javascript (repeat this step every time
-you change something in the code).
+A fixed IP address for the SmartControl is recommended. You can usually assign it in your router.
 
-    npm run build
+## Installation
 
-## Add the plugin to your Homebridge config
+Search for `homebridge-hlsmartcontrol` on the plugins page of the Homebridge UI and install it. Or use the command line:
 
-Add a new accessory to your Homebridge configuration. The plug has the following options:
+    npm install -g homebridge-hlsmartcontrol
 
-    "accessories": [
-        {
-          "accessory": "HLSmartControl",
-          "name": "HeliaLux SmartControl",
-          "serial": "serialNumber",
-          "debug": false,
-          "color": false,
-          "timeout": 1000,
-          "host": "xxx.xxx.xxx.xxx",
-          "port": 80
-        }
-      ],
+## Configuration
+
+You can fill in all options in the settings of the plugin in the Homebridge UI. If you edit the `config.json` yourself,
+this is enough for a simple switch:
+
+```json
+{
+  "accessories": [
+    {
+      "accessory": "HLSmartControl",
+      "name": "Aquarium",
+      "host": "192.168.1.50"
+    }
+  ]
+}
+```
+
+Restart Homebridge after changing the configuration.
 
 ### Options
 
-- name (string, required): Name of the plugin show in your Homekit
-- serial (string, default: Default Serial): Serial number of the device
-- debug (boolean, default: false): Enable additional logging information
-- color (boolean, default: false): Enable color selection for the lamp (since version 1.2.0)
-- timeout (int, default: 1000): Set the timeout (im ms) for the http request
-- host (string, required): IP-address or hostname of the SmartControl device
-- port (int, default: 80): Port on the SmartControl device
+| Option      | Type    | Default  | Description                                                                |
+|-------------|---------|----------|----------------------------------------------------------------------------|
+| `accessory` | string  | required | Always `HLSmartControl`                                                    |
+| `name`      | string  | required | Name of the lamp in the Home app                                           |
+| `host`      | string  | required | IP address or hostname of the SmartControl, without `http://`              |
+| `port`      | number  | `80`     | Port of the SmartControl                                                   |
+| `color`     | boolean | `false`  | `false`: simple switch, `true`: light with color and brightness            |
+| `scheduleSwitch` | boolean | `false` | Adds a second switch to return to the schedule, see [below](#return-to-the-schedule) |
+| `duration`  | number  | `60`     | Duration of a change in minutes (1 to 1439), can end up to one minute early |
+| `timeout`   | number  | `1000`   | Maximum time in milliseconds to wait for each response of the SmartControl |
+| `serial`    | string  |          | Serial number shown in the Home app, only for information                  |
+| `debug`     | boolean | `false`  | Write all requests and responses to the Homebridge log                     |
 
-## Link to your Homebridge (for developing)
+## How it works
 
-Run this command that Homebridge can discover the plugin in your development environment:
+| Action in the Home app                          | Result                                                            |
+|-------------------------------------------------|-------------------------------------------------------------------|
+| Turn on                                         | All LEDs are set to 100 %, including white                        |
+| Turn off                                        | All LEDs are set to 0 %                                           |
+| Choose a color or brightness (`color: true`)    | Only the colored LEDs are used, the white LEDs are turned off     |
+| Choose only a color while the lamp is off       | The lamp stays off, the color is used for the next brightness     |
 
-    npm run link
+**Every change lasts for one hour**, or as long as configured with `duration`. The plugin switches the SmartControl to its
+manual mode for this time. After that the lamp returns to the profile which is programmed in the SmartControl. This also
+applies to turning off: the lamp can turn on again after this time.
 
-You can now start developing Homebridge instance with this command:
+The lamp is shown as on if at least one LED is on, no matter if by HomeKit or by the programmed profile. The state is
+queried when the Home app asks for it, at most every 5 seconds.
 
-    npm run homebridge
+### Return to the schedule
 
-Make sure that your Homebridge configuration exists in your home (`~/.homebridge/config.json`). You found a sample
-under `test/homebridge/config.json`.
+With `"scheduleSwitch": true` the lamp gets a second switch. Its name is the name of the lamp followed by `Schedule`.
 
-## Watch for changes and build automatically
+- **On:** The lamp follows the schedule of the SmartControl. Turn it on to end a manual change before its time is up.
+- **Off:** The light was changed manually. If you turn the switch off yourself, the current light is kept for the
+  configured duration.
 
-If you want to have your code compile automatically as you make changes, and restart Homebridge automatically
-between changes you can run:
+The switch changes by itself when you control the lamp. In a scene it wins over the other settings of the lamp if it is
+turned on.
 
-    npm run watch
+### Full light and colors at the same time
 
-This will launch an instance of Homebridge in debug mode which will restart every time you make a change to
-the source code. It will the config stored in the default location under `~/.homebridge`. You may need to stop
-other running instances of Homebridge while using this command to prevent conflicts. You can adjust the
-Homebridge startup command in the `nodemon.json` file.
+Colors do not use the white LEDs, so the light is less bright. If you want a color light and a separate switch for full
+light (for example for the water change), add the accessory twice with different names:
+
+```json
+{
+  "accessories": [
+    {
+      "accessory": "HLSmartControl",
+      "name": "Aquarium",
+      "host": "192.168.1.50",
+      "color": true
+    },
+    {
+      "accessory": "HLSmartControl",
+      "name": "Aquarium full light",
+      "host": "192.168.1.50"
+    }
+  ]
+}
+```
+
+Both control the same lamp, but they do not know about each other. It can take a moment until the Home app shows a change
+of the other one.
+
+## Troubleshooting
+
+**The lamp does not respond in the Home app**
+
+1. Open `http://<host>/statusvars.js` in a browser. The answer must contain `brightness=[...]`. If not, check the IP
+   address and the Wi-Fi connection of the SmartControl.
+2. If the log shows `timeout of 1000ms exceeded`, increase `timeout`, for example to `2000`. A common reason is a weak
+   Wi-Fi signal, because the SmartControl is often placed inside the cabinet.
+3. Set `debug` to `true`, restart Homebridge and look at the requests in the log.
+
+**The log shows `The SmartControl did not apply the change`**
+
+The SmartControl confirmed the change, but the light is different. Usually the web page of the SmartControl is open at the
+same time, see [Conflicts with the web page](docs/smartcontrol-api.md#conflicts-with-the-web-page).
+
+**The lamp changes back by itself**
+
+This is the manual mode, which ends after one hour or the configured `duration`. See [How it works](#how-it-works).
+
+**The light turns off or changes its color while the web page of the SmartControl is open**
+
+The status page sends its own values to the lamp every second and overwrites the color from HomeKit. Close the page while
+you control the lamp with HomeKit. See [Conflicts with the web page](docs/smartcontrol-api.md#conflicts-with-the-web-page).
+
+**The color is gone after turning off and on**
+
+Turning on always sets full light. Choose the color again or use a scene in the Home app.
+
+Still a problem? Please [open an issue](https://github.com/denisw160/homebridge-hlsmartcontrol/issues) with the version of
+the plugin, Homebridge and the SmartControl firmware and the log with `debug` enabled.
+
+## More documentation
+
+- [Changelog](CHANGELOG.md)
+- [Development, tests and release](CONTRIBUTING.md)
+- [HTTP interface of the SmartControl](docs/smartcontrol-api.md)
+
+## License
+
+[ISC](LICENSE)
 
 <!-- Version -->
 

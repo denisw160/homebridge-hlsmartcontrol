@@ -1,6 +1,9 @@
 # Ignore compiled code
 dist
 
+# JetBrains IDE settings
+.idea/
+
 # ------------- Defaults ------------- #
 
 # Logs

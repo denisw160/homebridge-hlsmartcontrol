@@ -1,32 +1,43 @@
-# This workflow will run build and lint using node
+# This workflow will lint, build and test the plugin with the supported versions of Node.js and Homebridge
 name: Build and Lint
 
-on: [push, pull_request]
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
 
 jobs:
   build:
     runs-on: ubuntu-latest
 
     strategy:
+      fail-fast: false
       matrix:
-        # the Node.js versions to build on
-        node-version: [16.x, 17.x, 18.x]
+        node-version: [22.x, 24.x, 26.x]
+        homebridge-version: ['1.8', '2']
 
     steps:
-      - uses: actions/checkout@v2
+      - uses: actions/checkout@v6
 
       - name: Use Node.js ${{ matrix.node-version }}
-        uses: actions/setup-node@v3
+        uses: actions/setup-node@v6
         with:
           node-version: ${{ matrix.node-version }}
+          cache: npm
 
       - name: Install dependencies
-        run: npm install
+        run: npm ci
 
       - name: Lint the project
         run: npm run lint
 
       - name: Build the project
         run: npm run build
-        env:
-          CI: true
+
+      - name: Install Homebridge ${{ matrix.homebridge-version }}
+        run: npm install --no-save homebridge@${{ matrix.homebridge-version }}
+
+      - name: Test the project
+        run: npm test
