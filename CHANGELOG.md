@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.3.1 (not released yet)
+
+### Security
+
+- Removed axios: the plugin now uses the HTTP module of Node.js and has no runtime dependencies anymore,
+  so the known vulnerabilities of axios and its dependencies no longer affect the plugin
+
+### Internal
+
+- Updated the development dependencies without breaking changes
+- Security policy and grouped Dependabot updates for npm and GitHub Actions
+
 ## 1.3.0 (2026-12-20)
 
 ### Added
