@@ -1,9 +1,43 @@
-import axios from 'axios';
 import type { Logging } from 'homebridge';
+import { request as httpRequest } from 'http';
 import { Channels, equalChannels } from './color';
 
 const CHECK_ATTEMPTS = 3;
 const CHECK_DELAY_MILLS = 150;
+const MAX_RESPONSE_BYTES = 64 * 1024; // the status variables have about 1 KB
+
+/**
+ * Send a request with the HTTP module of Node.js, the SmartControl offers no HTTPS.
+ * @throws Error on network errors, timeouts and too large responses
+ */
+function send(method: string, url: string, timeout: number, data?: string): Promise<{ status: number; body: string }> {
+  return new Promise((resolve, reject) => {
+    const headers: Record<string, string | number> = { 'User-Agent': 'Homebridge', 'Accept': '*/*' };
+    if (data !== undefined) {
+      headers['Content-Type'] = 'application/x-www-form-urlencoded';
+      headers['Content-Length'] = Buffer.byteLength(data);
+    }
+    const req = httpRequest(url, { method, headers }, (res) => {
+      const chunks: Buffer[] = [];
+      let size = 0;
+      res.on('data', (chunk: Buffer) => {
+        size += chunk.length;
+        if (size > MAX_RESPONSE_BYTES) {
+          req.destroy(new Error('Response is larger than ' + MAX_RESPONSE_BYTES + ' bytes'));
+          return;
+        }
+        chunks.push(chunk);
+      });
+      res.on('end', () => resolve({ status: res.statusCode ?? 0, body: Buffer.concat(chunks).toString('utf8') }));
+      res.on('error', reject);
+    });
+    // Limits the whole request, like the timeout option of axios before
+    const timer = setTimeout(() => req.destroy(new Error('timeout of ' + timeout + 'ms exceeded')), timeout);
+    req.on('close', () => clearTimeout(timer));
+    req.on('error', reject);
+    req.end(data);
+  });
+}
 
 export interface SmartControlOptions {
   host: string;
@@ -112,23 +146,15 @@ export class SmartControlClient {
     await this.request('POST', '/stat', `action=14&cswi=${manual}&ctime=${hours}:${minutes}`);
   }
 
-  private async request(method: 'GET' | 'POST', path: string, data?: string): Promise<unknown> {
+  private async request(method: 'GET' | 'POST', path: string, data?: string): Promise<string> {
     const url = 'http://' + this.options.host + ':' + this.options.port + path;
     this.logDebug(`${method} ${url} request: ${data ?? ''}`);
-    const response = await axios.request({
-      method,
-      url,
-      data,
-      timeout: this.options.timeout,
-      headers: {
-        'User-Agent': 'Homebridge',
-        'Accept': '*/*',
-        'Content-type': 'application/x-www-form-urlencoded',
-      },
-    });
-    const body = typeof response.data === 'string' ? response.data : JSON.stringify(response.data);
-    this.logDebug(`${method} ${url} response ${response.status}: ${body}`);
-    return response.data;
+    const { status, body } = await send(method, url, this.options.timeout, data);
+    this.logDebug(`${method} ${url} response ${status}: ${body}`);
+    if (status < 200 || status >= 300) {
+      throw new Error('Request failed with status code ' + status);
+    }
+    return body;
   }
 
   private logDebug(message: string): void {

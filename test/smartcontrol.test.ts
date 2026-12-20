@@ -85,4 +85,19 @@ describe('SmartControlClient', () => {
     mockup.delay = 1000;
     await expect(client.getState()).rejects.toThrow('timeout');
   });
+
+  it('fails on network errors', async () => {
+    await mockup.stop();
+    await expect(client.getState()).rejects.toThrow('ECONNREFUSED');
+  });
+
+  it('rejects too large responses', async () => {
+    mockup.statusVars = 'csimact=1;brightness=[1,2,3,4];' + 'x'.repeat(100 * 1024);
+    await expect(client.getState()).rejects.toThrow('larger than');
+  });
+
+  it('reads umlauts in the response', async () => {
+    mockup.statusVars = 'profile=\'Grün\';csimact=0;brightness=[1,2,3,4];';
+    expect((await client.getState()).channels).toEqual({ white: 1, blue: 2, green: 3, red: 4 });
+  });
 });
