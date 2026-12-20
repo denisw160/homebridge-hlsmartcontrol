@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseStatusVars, SmartControlClient } from '../src/smartcontrol';
 import { SmartControlMockup } from './smartcontrol/mockup';
 import { createLog } from './helper';
@@ -6,12 +6,12 @@ import { createLog } from './helper';
 describe('parseStatusVars', () => {
   it('reads the channels', () => {
     const data = 'lang=0;lamp=\'4Ch\';csimact=1;brightness=[10,20,30,40];times=[0,900];CH1=[0,0];';
-    expect(parseStatusVars(data)).toEqual({ channels: { white: 10, blue: 20, green: 30, red: 40 }, manual: true });
+    expect(parseStatusVars(data)).toEqual({ channels: { white: 10, blue: 20, green: 30, red: 40 }, channelCount: 4, manual: true });
   });
 
   it('accepts line breaks and missing channels', () => {
     expect(parseStatusVars('lang=0;\nbrightness=[10, 20];')).toEqual({
-      channels: { white: 10, blue: 20, green: 0, red: 0 }, manual: false,
+      channels: { white: 10, blue: 20, green: 0, red: 0 }, channelCount: 2, manual: false,
     });
   });
 
@@ -37,16 +37,43 @@ describe('SmartControlClient', () => {
     expect(mockup.requests).toEqual([
       'POST /stat action=14&cswi=true&ctime=01:35',
       'POST /color action=1&ch1=1&ch2=2&ch3=3&ch4=4',
+      'GET /statusvars.js',
     ]);
-    expect(await client.getState()).toEqual({ channels: { white: 1, blue: 2, green: 3, red: 4 }, manual: true });
+    expect(await client.getState()).toEqual({ channels: { white: 1, blue: 2, green: 3, red: 4 }, channelCount: 4, manual: true });
   });
 
   it('returns to the schedule', async () => {
     mockup.scheduled = [5, 6, 7, 8];
     await client.setChannels({ white: 1, blue: 2, green: 3, red: 4 });
     await client.resumeSchedule();
-    expect(mockup.requests.at(-1)).toBe('POST /stat action=14&cswi=false&ctime=01:35');
-    expect(await client.getState()).toEqual({ channels: { white: 5, blue: 6, green: 7, red: 8 }, manual: false });
+    expect(mockup.requests.slice(3)[0]).toBe('POST /stat action=14&cswi=false&ctime=01:35');
+    expect(await client.getState()).toEqual({ channels: { white: 5, blue: 6, green: 7, red: 8 }, channelCount: 4, manual: false });
+  });
+
+  it('fails if the lamp ignores a change', async () => {
+    mockup.ignoreChanges = true;
+    await expect(client.setChannels({ white: 0, blue: 0, green: 0, red: 4 })).rejects.toThrow('did not apply');
+    mockup.manual = true;
+    await expect(client.resumeSchedule()).rejects.toThrow('did not apply');
+  });
+
+  it('waits until the lamp has applied a change', async () => {
+    mockup.statusVars = 'csimact=1;brightness=[0,0,0,2];';
+    const change = client.setChannels({ white: 0, blue: 0, green: 0, red: 4 });
+    await vi.waitFor(() => expect(mockup.requests).toContain('GET /statusvars.js'));
+    mockup.statusVars = undefined;
+    await change;
+  });
+
+  it('checks only the channels of the lamp', async () => {
+    mockup.statusVars = 'csimact=1;brightness=[100,100];';
+    await client.setChannels({ white: 100, blue: 100, green: 100, red: 100 });
+  });
+
+  it('accepts a confirmed change if only the check fails', async () => {
+    mockup.statusVars = 'invalid';
+    await client.setChannels({ white: 0, blue: 0, green: 0, red: 4 });
+    expect(mockup.channels).toEqual([0, 0, 0, 4]);
   });
 
   it('fails on HTTP errors', async () => {

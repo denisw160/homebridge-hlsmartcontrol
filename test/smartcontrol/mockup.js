@@ -14,6 +14,7 @@ class SmartControlMockup {
     this.requests = []; // received requests, e.g. 'POST /color action=1&ch1=0...'
     this.statusVars = undefined; // overrides the response of /statusvars.js
     this.status = 200; // set to e.g. 500 to simulate errors
+    this.ignoreChanges = false; // confirm changes without applying them, like the real device sometimes does
     this.delay = 0; // delay of the responses in ms
     this.server = http.createServer((request, response) => this.handleRequest(request, response));
   }
@@ -58,6 +59,10 @@ class SmartControlMockup {
     if (method === 'GET' && url === '/statusvars.js') {
       return [200, 'application/javascript', this.statusVars ?? 'lang=0;lamp=\'4Ch\';profNum=4;profile=\'Test\';'
         + `tsimtime=817;tsimact=0;csimact=${this.manual ? 1 : 0};brightness=[${this.channels}];times=[0,900,1439];`];
+    }
+
+    if (method === 'POST' && this.ignoreChanges) {
+      return [200, 'application/json', JSON.stringify({ 'A': { 'action': data.get('action') }, 'C': color })];
     }
 
     if (method === 'POST' && url === '/stat' && ['10', '14'].includes(data.get('action'))) {

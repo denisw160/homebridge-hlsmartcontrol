@@ -12,8 +12,8 @@ let mockup: SmartControlMockup;
 let service: Service;
 let port: number;
 
-function create(config = {}): AccessoryPlugin {
-  const accessory = new Accessory(createLog(), { name: 'Lamp', serial: 'S1', host: '127.0.0.1', port, timeout: 200, ...config }, api);
+function create(config = {}, log = createLog()): AccessoryPlugin {
+  const accessory = new Accessory(log, { name: 'Lamp', serial: 'S1', host: '127.0.0.1', port, timeout: 200, ...config }, api);
   service = accessory.getServices()[1];
   return accessory;
 }
@@ -75,6 +75,24 @@ describe('switch', () => {
     mockup.status = 200;
     mockup.statusVars = undefined;
     await set('On', true);
+    expect(await get('On')).toBe(true);
+  });
+});
+
+describe('configuration', () => {
+  it.each([undefined, null, '', ' '])('explains the missing host %j and offers no accessory', (host) => {
+    const log = createLog();
+    expect(create({ host }, log).getServices()).toEqual([]);
+    expect(log.error).toHaveBeenCalledWith(expect.stringContaining('"host" is missing'));
+  });
+});
+
+describe('ignored changes', () => {
+  it('reports an error and keeps the real state', async () => {
+    create();
+    mockup.channels = [0, 0, 0, 5];
+    mockup.ignoreChanges = true;
+    await expect(set('On', false)).rejects.toBe(api.hap.HAPStatus.SERVICE_COMMUNICATION_FAILURE);
     expect(await get('On')).toBe(true);
   });
 });

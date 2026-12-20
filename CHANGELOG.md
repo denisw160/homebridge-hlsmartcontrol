@@ -15,6 +15,8 @@
 - Colors stay pure at full brightness instead of turning white
 - Simultaneous changes of color and brightness are sent as one change, without wrong colors in between
 - An unreadable response of the SmartControl is reported as an error instead of "off"
+- A change which is ignored by the SmartControl is reported as an error
+- A missing `host` is explained in the log instead of causing timeouts
 
 ### Changed
 
@@ -25,7 +27,7 @@
 
 ### Internal
 
-- Automatic tests, new mockup and publishing with npm trusted publishing
+- Automatic tests, new mockup, test with a real lamp and publishing with npm trusted publishing
 
 ## 1.2.3 (2022-11-04)
 

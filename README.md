@@ -126,6 +126,11 @@ of the other one.
    Wi-Fi signal, because the SmartControl is often placed inside the cabinet.
 3. Set `debug` to `true`, restart Homebridge and look at the requests in the log.
 
+**The log shows `The SmartControl did not apply the change`**
+
+The SmartControl confirmed the change, but the light is different. Usually the web page of the SmartControl is open at the
+same time, see [Conflicts with the web page](docs/smartcontrol-api.md#conflicts-with-the-web-page).
+
 **The lamp changes back by itself**
 
 This is the manual mode, which ends after one hour or the configured `duration`. See [How it works](#how-it-works).

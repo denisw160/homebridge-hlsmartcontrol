@@ -38,6 +38,7 @@
     "watch": "npm run build && nodemon",
     "homebridge": "npx homebridge -I",
     "test:watch": "vitest",
+    "test:lamp": "npm run build && node test/smartcontrol/lamp.js",
     "mockup": "node test/smartcontrol/mockup.js"
   },
   "keywords": [

@@ -16,6 +16,7 @@ You need Node.js 22.12 or later for development.
 | `npm run lint`       | Check the code style                                       |
 | `npm test`           | Run all tests once                                         |
 | `npm run test:watch` | Run the tests again after every change                     |
+| `npm run test:lamp`  | Check the interface with a real lamp, see [below](#test-with-a-real-lamp) |
 | `npm run mockup`     | Start a simulated SmartControl on port 8888                |
 | `npm run link`       | Make the plugin available for your local Homebridge        |
 | `npm run homebridge` | Start Homebridge                                           |
@@ -35,6 +36,7 @@ Some details of the accessory:
 
 - HomeKit sends on, hue, saturation and brightness separately. The plugin collects them for 50 ms and sends one change.
 - Requests to the SmartControl never overlap.
+- After a change the plugin checks that the lamp has applied it, because the SmartControl confirms ignored changes too.
 - The state is cached for 5 seconds. After a change it is queried again.
 
 ## Tests
@@ -46,6 +48,16 @@ version of Homebridge:
     npm test
 
 The GitHub workflow `build.yml` runs the tests with Node.js 22, 24 and 26 and with Homebridge 1.8 and 2.
+
+### Test with a real lamp
+
+This checks that the SmartControl still behaves as described in the [interface](docs/smartcontrol-api.md), for example
+after a firmware update:
+
+    npm run test:lamp -- 192.168.1.50
+
+The light changes for about ten seconds and returns to the schedule afterwards. Profiles and the weekly schedule are not
+changed. Close the web page of the SmartControl before. The test never runs automatically.
 
 ## Try it out in Homebridge
 

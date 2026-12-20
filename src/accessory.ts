@@ -52,6 +52,7 @@ class HLSmartControlSwitch implements AccessoryPlugin {
 
   private readonly log: Logging;
   private readonly name: string;
+  private readonly configured: boolean;
   private readonly client: SmartControlClient;
 
   private readonly switchService: Service;
@@ -79,8 +80,12 @@ class HLSmartControlSwitch implements AccessoryPlugin {
   constructor(log: Logging, config: AccessoryConfig) {
     this.log = log;
     this.name = config.name;
+    this.configured = typeof config.host === 'string' && config.host.trim() !== '';
+    if (!this.configured) {
+      log.error('The option "host" is missing. Please enter the IP address of the SmartControl, the lamp is not available until then.');
+    }
     this.client = new SmartControlClient(log, {
-      host: config.host,
+      host: String(config.host ?? '').trim(),
       port: config.port || 80,
       timeout: config.timeout || 1000,
       debug: config.debug || false,
@@ -117,7 +122,9 @@ class HLSmartControlSwitch implements AccessoryPlugin {
       .setCharacteristic(Characteristic.Model, 'HeliaLux SmartControl v2.1.0')
       .setCharacteristic(Characteristic.SerialNumber, config.serial);
 
-    log.info('HeliaLux SmartControl finished initializing!');
+    if (this.configured) {
+      log.info('HeliaLux SmartControl finished initializing!');
+    }
   }
 
   /**
@@ -131,8 +138,12 @@ class HLSmartControlSwitch implements AccessoryPlugin {
   /**
    * This method is called directly after creation of this instance.
    * It should return all services which should be added to the accessory.
+   * Homebridge ignores an accessory without services.
    */
   getServices(): Service[] {
+    if (!this.configured) {
+      return [];
+    }
     return [
       this.informationService,
       this.switchService,
