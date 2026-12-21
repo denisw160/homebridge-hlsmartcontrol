@@ -59,7 +59,7 @@ Restart Homebridge after changing the configuration.
 | `color`     | boolean | `false`  | `false`: simple switch, `true`: light with color and brightness            |
 | `scheduleSwitch` | boolean | `false` | Adds a second switch to return to the schedule, see [below](#return-to-the-schedule) |
 | `duration`  | number  | `60`     | Duration of a change in minutes (1 to 1439), can end up to one minute early |
-| `pollInterval` | number | `10`  | Query the lamp in the background every this many seconds (at least 5), `0` turns it off |
+| `pollInterval` | number | `60`  | Query the lamp in the background every this many seconds (at least 10), `0` turns it off |
 | `timeout`   | number  | `1000`   | Maximum time in milliseconds to wait for each response of the SmartControl |
 | `serial`    | string  |          | Serial number shown in the Home app, only for information                  |
 | `debug`     | boolean | `false`  | Write all requests and responses to the Homebridge log                     |
@@ -79,7 +79,7 @@ applies to turning off: the lamp can turn on again after this time.
 
 The lamp is shown as on if at least one LED is on, no matter if by HomeKit or by the programmed profile.
 
-The plugin queries the state in the background every 10 seconds, or as configured with `pollInterval`. The Home app gets
+The plugin queries the state in the background every 60 seconds, or as configured with `pollInterval`. The Home app gets
 its answer immediately, even with a weak Wi-Fi signal, and shows changes made by the schedule, on the web page of the
 SmartControl or with a second accessory without being opened again. A single failed query is ignored; the lamp is shown
 as not responding only if no query succeeded for three intervals. With `"pollInterval": 0` the state is queried only

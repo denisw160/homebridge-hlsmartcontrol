@@ -37,7 +37,7 @@ Some details of the accessory:
 - HomeKit sends on, hue, saturation and brightness separately. The plugin collects them for 50 ms and sends one change.
 - Requests to the SmartControl never overlap.
 - After a change the plugin checks that the lamp has applied it, because the SmartControl confirms ignored changes too.
-- The state is queried in the background (`pollInterval`, default 10 seconds) after Homebridge emits
+- The state is queried in the background (`pollInterval`, default 60 seconds) after Homebridge emits
   `didFinishLaunching`, and the polling stops on `shutdown`. The next query starts after the previous one finished. While
   HomeKit sends a change, the query is skipped.
 - With polling, requests of the Home app are answered from the cached state. Without a successful query for three

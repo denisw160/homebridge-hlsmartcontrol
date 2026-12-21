@@ -50,10 +50,10 @@
       },
       "pollInterval": {
         "title": "Poll interval",
-        "description": "Query the lamp in the background every this many seconds (at least 5), so the Home app answers immediately and shows changes made on the SmartControl. 0 turns it off.",
+        "description": "Query the lamp in the background every this many seconds (at least 10), so the Home app answers immediately and shows changes made on the SmartControl. 0 turns it off.",
         "type": "integer",
         "required": false,
-        "default": 10,
+        "default": 60,
         "minimum": 0
       },
       "timeout": {

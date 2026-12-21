@@ -4,7 +4,7 @@
 
 ### Added
 
-- The state is queried in the background, every 10 seconds by default (option `pollInterval`, `0` turns it off).
+- The state is queried in the background, every 60 seconds by default (option `pollInterval`, `0` turns it off).
   The Home app gets its answer immediately, so a weak Wi-Fi signal no longer causes "No Response", and changes made by
   the schedule, on the SmartControl or with a second accessory appear without opening the Home app again.
 

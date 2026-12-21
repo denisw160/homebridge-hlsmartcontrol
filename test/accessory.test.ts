@@ -217,8 +217,9 @@ describe('polling', () => {
   let log: Logging;
   const value = (name: Name) => service.getCharacteristic(api.hap.Characteristic[name]).value;
 
+  // A short interval keeps the tests fast
   async function start(config = {}): Promise<void> {
-    create({ color: true, ...config }, log, homebridge);
+    create({ color: true, pollInterval: 10, ...config }, log, homebridge);
     homebridge.emit('didFinishLaunching');
     await vi.waitFor(() => expect(mockup.requests).toHaveLength(1));
   }
@@ -251,6 +252,14 @@ describe('polling', () => {
     await vi.waitFor(() => expect(value('Hue')).toBe(0));
     expect(value('Brightness')).toBe(80);
     expect(value('On')).toBe(true);
+  });
+
+  it('queries every 60 seconds by default', async () => {
+    await start({ pollInterval: undefined });
+    await vi.advanceTimersByTimeAsync(50000);
+    expect(mockup.requests).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(10000);
+    await vi.waitFor(() => expect(mockup.requests).toHaveLength(2));
   });
 
   it('uses the configured interval', async () => {
@@ -303,8 +312,9 @@ describe('polling', () => {
     expect(mockup.requests).toHaveLength(1);
   });
 
-  it.each([[2, 'too short'], ['x', 'Invalid poll interval'], [-1, 'Invalid poll interval']])('warns about %j', (pollInterval, message) => {
-    create({ pollInterval }, log, homebridge);
-    expect(log.warn).toHaveBeenCalledWith(expect.stringContaining(message));
-  });
+  it.each([[2, 'too short'], [5, 'too short'], ['x', 'Invalid poll interval'], [-1, 'Invalid poll interval']])(
+    'warns about %j', (pollInterval, message) => {
+      create({ pollInterval }, log, homebridge);
+      expect(log.warn).toHaveBeenCalledWith(expect.stringContaining(message));
+    });
 });

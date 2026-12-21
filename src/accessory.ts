@@ -26,8 +26,8 @@ import { SmartControlClient } from './smartcontrol';
 let hap: HAP;
 
 const DEFAULT_DURATION = 60;
-const DEFAULT_POLL_INTERVAL = 10;
-const MIN_POLL_INTERVAL = 5;
+const DEFAULT_POLL_INTERVAL = 60;
+const MIN_POLL_INTERVAL = 10;
 // Without a successful query for this many intervals, the lamp is reported as not reachable
 const POLL_TOLERANCE = 3;
 
