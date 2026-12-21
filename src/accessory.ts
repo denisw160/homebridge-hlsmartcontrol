@@ -26,6 +26,10 @@ import { SmartControlClient } from './smartcontrol';
 let hap: HAP;
 
 const DEFAULT_DURATION = 60;
+const DEFAULT_POLL_INTERVAL = 10;
+const MIN_POLL_INTERVAL = 5;
+// Without a successful query for this many intervals, the lamp is reported as not reachable
+const POLL_TOLERANCE = 3;
 
 /**
  * Initializer function called when the plugin is loaded.
@@ -59,12 +63,15 @@ class HLSmartControlSwitch implements AccessoryPlugin {
   private readonly informationService: Service;
   private readonly scheduleService?: Service;
   private readonly publishers: Array<() => void> = [];
+  private readonly pollMills: number;
 
   // Cached state of the lamp
   private channels: Channels = CHANNELS_OFF;
   private hsv: Hsv = { h: 0, s: 0, v: 0 };
   private manual = false;
   private lastRefreshMills = 0;
+  // Time of the last successful query, the cached state is valid since then
+  private lastSuccessMills = 0;
 
   // Running and waiting requests
   private queue: Promise<unknown> = Promise.resolve();
@@ -72,12 +79,18 @@ class HLSmartControlSwitch implements AccessoryPlugin {
   private change: Change = {};
   private changing?: Promise<void>;
 
+  // Polling in the background
+  private pollTimer?: NodeJS.Timeout;
+  private pollFailed = false;
+  private stopped = false;
+
   /**
    * Create the plugin instance and initialize settings.
    * @param log Logging from Homebridge
    * @param config configuration of the plugin
+   * @param api API of Homebridge
    */
-  constructor(log: Logging, config: AccessoryConfig) {
+  constructor(log: Logging, config: AccessoryConfig, api?: API) {
     this.log = log;
     this.name = config.name;
     this.configured = typeof config.host === 'string' && config.host.trim() !== '';
@@ -91,6 +104,7 @@ class HLSmartControlSwitch implements AccessoryPlugin {
       debug: config.debug || false,
       duration: this.getDuration(config.duration),
     });
+    this.pollMills = this.getPollInterval(config.pollInterval) * 1000;
 
     const { Characteristic, Service } = hap;
     if (config.color) {
@@ -123,6 +137,11 @@ class HLSmartControlSwitch implements AccessoryPlugin {
       .setCharacteristic(Characteristic.SerialNumber, config.serial);
 
     if (this.configured) {
+      if (this.pollMills > 0 && api) {
+        // Start after Homebridge loaded all accessories, stop on shutdown
+        api.on('didFinishLaunching', () => this.startPolling());
+        api.on('shutdown', () => this.stopPolling());
+      }
       log.info('HeliaLux SmartControl finished initializing!');
     }
   }
@@ -166,6 +185,27 @@ class HLSmartControlSwitch implements AccessoryPlugin {
   }
 
   /**
+   * Get the interval of the polling in seconds, 0 turns the polling off.
+   */
+  private getPollInterval(interval: unknown): number {
+    if (interval === undefined || interval === null) {
+      return DEFAULT_POLL_INTERVAL;
+    }
+    if (interval === 0) {
+      return 0;
+    }
+    if (typeof interval === 'number' && Number.isFinite(interval) && interval > 0) {
+      if (interval < MIN_POLL_INTERVAL) {
+        this.log.warn('Poll interval ' + interval + ' is too short, use ' + MIN_POLL_INTERVAL + ' seconds');
+        return MIN_POLL_INTERVAL;
+      }
+      return interval;
+    }
+    this.log.warn('Invalid poll interval "' + interval + '", use ' + DEFAULT_POLL_INTERVAL + ' seconds');
+    return DEFAULT_POLL_INTERVAL;
+  }
+
+  /**
    * Connect a characteristic with the state of the lamp.
    * @param service Service with the characteristic
    * @param type Characteristic
@@ -181,10 +221,79 @@ class HLSmartControlSwitch implements AccessoryPlugin {
     this.publishers.push(() => service.updateCharacteristic(type, read()));
     service.getCharacteristic(type)
       .onGet(async () => {
+        if (this.isPolling() && this.lastSuccessMills > 0) {
+          // Answer immediately, the polling keeps the state up to date
+          if (Date.now() - this.lastSuccessMills > POLL_TOLERANCE * this.pollMills) {
+            throw new hap.HapStatusError(hap.HAPStatus.SERVICE_COMMUNICATION_FAILURE);
+          }
+          return read();
+        }
         await this.reportErrors('query of the light state', this.refresh());
         return read();
       })
       .onSet((value) => this.reportErrors('change of the light', this.requestChange(toChange(value))));
+  }
+
+  /**
+   * Show the cached state in all characteristics.
+   */
+  private publish(): void {
+    this.publishers.forEach((publish) => publish());
+  }
+
+  private isPolling(): boolean {
+    return this.pollTimer !== undefined;
+  }
+
+  private startPolling(): void {
+    if (this.stopped || this.isPolling()) {
+      return;
+    }
+    this.log.debug('Query the light every ' + this.pollMills / 1000 + ' seconds');
+    this.schedulePoll(0);
+  }
+
+  private stopPolling(): void {
+    this.stopped = true;
+    clearTimeout(this.pollTimer);
+  }
+
+  private schedulePoll(delay: number): void {
+    // The next query starts after the previous one finished, so they never pile up on a slow network
+    this.pollTimer = setTimeout(() => this.poll().finally(() => {
+      if (!this.stopped) {
+        this.schedulePoll(this.pollMills);
+      }
+    }), delay);
+    this.pollTimer.unref();
+  }
+
+  /**
+   * Query the lamp and show changes, which were made on the SmartControl or by another accessory.
+   */
+  private async poll(): Promise<void> {
+    if (this.changing) {
+      // HomeKit is sending a change, the result is shown afterwards anyway
+      return;
+    }
+    try {
+      const changed = await this.enqueue(() => this.loadState(true));
+      if (this.pollFailed) {
+        this.pollFailed = false;
+        this.log.info('The SmartControl is reachable again');
+      }
+      // Do not overwrite a change which HomeKit requested in the meantime
+      if (changed && !this.changing) {
+        this.publish();
+      }
+    } catch (error) {
+      if (this.pollFailed) {
+        this.log.debug('Unable to query the light: ' + error);
+      } else {
+        this.pollFailed = true;
+        this.log.warn('Unable to query the light: ' + error);
+      }
+    }
   }
 
   /**
@@ -202,7 +311,7 @@ class HLSmartControlSwitch implements AccessoryPlugin {
   /**
    * Run the tasks one after another, so that requests to the lamp never overlap.
    */
-  private enqueue(task: () => Promise<void>): Promise<void> {
+  private enqueue<T>(task: () => Promise<T>): Promise<T> {
     const result = this.queue.then(task);
     this.queue = result.catch(() => undefined);
     return result;
@@ -213,7 +322,9 @@ class HLSmartControlSwitch implements AccessoryPlugin {
    */
   private refresh(): Promise<void> {
     if (!this.refreshing) {
-      this.refreshing = this.enqueue(() => this.loadState()).finally(() => {
+      this.refreshing = this.enqueue(async () => {
+        await this.loadState();
+      }).finally(() => {
         this.refreshing = undefined;
       });
     }
@@ -222,21 +333,26 @@ class HLSmartControlSwitch implements AccessoryPlugin {
 
   /**
    * Query the state from the lamp, if the cached state is too old.
+   * @param force query the lamp even if the cached state is new
+   * @returns true, if the state of the lamp changed
    */
-  private async loadState(): Promise<void> {
-    if (Date.now() - this.lastRefreshMills < this.cacheTimeMills) {
-      return;
+  private async loadState(force = false): Promise<boolean> {
+    if (!force && Date.now() - this.lastRefreshMills < this.cacheTimeMills) {
+      return false;
     }
     const { channels, manual } = await this.client.getState();
+    let changed = manual !== this.manual;
     this.manual = manual;
     // Keep the exact color from HomeKit, if the lamp still shows it
     if (!equalChannels(channels, this.channels)) {
+      changed = true;
       this.channels = channels;
       // A dark lamp has no color, remember the last one
       this.hsv = isOn(channels) ? channelsToHsv(channels) : { ...this.hsv, v: 0 };
     }
-    this.lastRefreshMills = Date.now();
+    this.lastRefreshMills = this.lastSuccessMills = Date.now();
     this.log.debug('Light is ' + (isOn(channels) ? 'ON' : 'OFF'), this.channels, this.hsv);
+    return changed;
   }
 
   /**
@@ -255,7 +371,7 @@ class HLSmartControlSwitch implements AccessoryPlugin {
         .then(() => {
           // Show the result in all characteristics, unless HomeKit already requested the next change
           if (!this.changing) {
-            this.publishers.forEach((publish) => publish());
+            this.publish();
           }
         });
     }

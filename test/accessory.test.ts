@@ -12,8 +12,8 @@ let mockup: SmartControlMockup;
 let service: Service;
 let port: number;
 
-function create(config = {}, log = createLog()): AccessoryPlugin {
-  const accessory = new Accessory(log, { name: 'Lamp', serial: 'S1', host: '127.0.0.1', port, timeout: 200, ...config }, api);
+function create(config = {}, log = createLog(), homebridge = api): AccessoryPlugin {
+  const accessory = new Accessory(log, { name: 'Lamp', serial: 'S1', host: '127.0.0.1', port, timeout: 200, ...config }, homebridge);
   service = accessory.getServices()[1];
   return accessory;
 }
@@ -209,5 +209,102 @@ describe('schedule switch', () => {
   it('reports errors', async () => {
     mockup.status = 500;
     await expect(setSchedule(true)).rejects.toBe(api.hap.HAPStatus.SERVICE_COMMUNICATION_FAILURE);
+  });
+});
+
+describe('polling', () => {
+  let homebridge: API;
+  let log: Logging;
+  const value = (name: Name) => service.getCharacteristic(api.hap.Characteristic[name]).value;
+
+  async function start(config = {}): Promise<void> {
+    create({ color: true, ...config }, log, homebridge);
+    homebridge.emit('didFinishLaunching');
+    await vi.waitFor(() => expect(mockup.requests).toHaveLength(1));
+  }
+
+  beforeEach(async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'], shouldAdvanceTime: true });
+    homebridge = await createApi();
+    log = createLog();
+    mockup.channels = [0, 0, 50, 0];
+  });
+
+  afterEach(() => {
+    homebridge.emit('shutdown');
+    vi.useRealTimers();
+  });
+
+  it('answers from the cache without a request', async () => {
+    await start();
+    expect(await Promise.all([get('On'), get('Hue'), get('Brightness')])).toEqual([true, 120, 50]);
+    await vi.advanceTimersByTimeAsync(6000);
+    expect(await get('On')).toBe(true);
+    expect(mockup.requests).toHaveLength(1);
+  });
+
+  it('shows changes made on the SmartControl', async () => {
+    await start();
+    mockup.channels = [0, 0, 0, 80];
+    await vi.advanceTimersByTimeAsync(10000);
+    await vi.waitFor(() => expect(mockup.requests).toHaveLength(2));
+    await vi.waitFor(() => expect(value('Hue')).toBe(0));
+    expect(value('Brightness')).toBe(80);
+    expect(value('On')).toBe(true);
+  });
+
+  it('uses the configured interval', async () => {
+    await start({ pollInterval: 30 });
+    await vi.advanceTimersByTimeAsync(20000);
+    expect(mockup.requests).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(10000);
+    await vi.waitFor(() => expect(mockup.requests).toHaveLength(2));
+  });
+
+  it('keeps the cached state after a change', async () => {
+    await start();
+    await set('On', false);
+    mockup.requests.length = 0;
+    expect(await get('On')).toBe(false);
+    expect(mockup.requests).toEqual([]);
+  });
+
+  it('tolerates single errors, reports a lasting one and recovers', async () => {
+    await start();
+    mockup.status = 500;
+    await vi.advanceTimersByTimeAsync(10000);
+    await vi.waitFor(() => expect(log.warn).toHaveBeenCalledWith(expect.stringContaining('Unable to query the light')));
+    expect(await get('On')).toBe(true);
+
+    await vi.advanceTimersByTimeAsync(30000);
+    await vi.waitFor(() => expect(mockup.requests.length).toBeGreaterThanOrEqual(4));
+    await expect(get('On')).rejects.toBe(api.hap.HAPStatus.SERVICE_COMMUNICATION_FAILURE);
+    expect(log.warn).toHaveBeenCalledTimes(1);
+
+    mockup.status = 200;
+    await vi.advanceTimersByTimeAsync(10000);
+    await vi.waitFor(() => expect(log.info).toHaveBeenCalledWith('The SmartControl is reachable again'));
+    expect(await get('On')).toBe(true);
+  });
+
+  it('stops on shutdown', async () => {
+    await start();
+    homebridge.emit('shutdown');
+    await vi.advanceTimersByTimeAsync(60000);
+    expect(mockup.requests).toHaveLength(1);
+  });
+
+  it('can be turned off', async () => {
+    create({ pollInterval: 0 }, log, homebridge);
+    homebridge.emit('didFinishLaunching');
+    await vi.advanceTimersByTimeAsync(60000);
+    expect(mockup.requests).toEqual([]);
+    expect(await get('On')).toBe(true);
+    expect(mockup.requests).toHaveLength(1);
+  });
+
+  it.each([[2, 'too short'], ['x', 'Invalid poll interval'], [-1, 'Invalid poll interval']])('warns about %j', (pollInterval, message) => {
+    create({ pollInterval }, log, homebridge);
+    expect(log.warn).toHaveBeenCalledWith(expect.stringContaining(message));
   });
 });

@@ -4,7 +4,7 @@ Ideas for the next versions. None of them is urgent, 1.3.0 runs stable.
 
 ## 1.4.0 (no breaking changes)
 
-- [ ] **Poll the state in the background**
+- [x] **Poll the state in the background**
   - Answer requests of the Home app immediately from the cached state, so a weak Wi-Fi does not cause "No Response".
   - Changes made on the SmartControl itself or through a second accessory appear without opening the Home app again.
   - Make the interval configurable and stop polling while a change is sent.

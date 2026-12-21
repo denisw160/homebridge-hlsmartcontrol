@@ -2,6 +2,12 @@
 
 ## 1.4.0 (unreleased)
 
+### Added
+
+- The state is queried in the background, every 10 seconds by default (option `pollInterval`, `0` turns it off).
+  The Home app gets its answer immediately, so a weak Wi-Fi signal no longer causes "No Response", and changes made by
+  the schedule, on the SmartControl or with a second accessory appear without opening the Home app again.
+
 ### Changed
 
 - Requires Node.js 22 or later and Homebridge 1.8 or later, the versions that are tested automatically.
