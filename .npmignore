@@ -8,7 +8,7 @@ test
 .github
 
 # eslint
-.eslintrc
+eslint.config.mjs
 
 # typescript
 tsconfig.json

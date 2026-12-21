@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.4.0 (unreleased)
+
+### Changed
+
+- Requires Node.js 22 or later and Homebridge 1.8 or later, the versions that are tested automatically.
+  Older versions of Node.js no longer receive updates.
+
+### Internal
+
+- Updated the development tools: TypeScript 6, ESLint 10 with flat config, `typescript-eslint` 8 and
+  `@stylistic/eslint-plugin`, Homebridge 2 as development dependency
+- Removed `ts-node` and `rimraf`, which are no longer needed
+- `npm audit` reports no vulnerabilities anymore
+
 ## 1.3.1 (2026-12-20)
 
 ### Security

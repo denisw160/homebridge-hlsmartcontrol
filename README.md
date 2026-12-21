@@ -18,8 +18,8 @@ This is a private project and not an official product of Juwel.
 ## Requirements
 
 - Juwel HeliaLux SmartControl in the same network as Homebridge (developed with firmware v2.1.0)
-- Homebridge 1.5 or later, including 2.x
-- Node.js 16 or later (automatically tested with 22, 24 and 26)
+- Homebridge 1.8 or later, including 2.x
+- Node.js 22 or later (automatically tested with 22, 24 and 26)
 
 A fixed IP address for the SmartControl is recommended. You can usually assign it in your router.
 

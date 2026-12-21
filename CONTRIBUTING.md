@@ -5,7 +5,7 @@ The plugin is written in TypeScript. It started as a fork of the
 
 ## Setup
 
-You need Node.js 22.12 or later for development.
+You need Node.js 22.13 or later for development.
 
     npm ci
     npm run build
@@ -44,7 +44,7 @@ Some details of the accessory:
 `npm test` uses the mockup and the real API of the installed Homebridge, a lamp is not required. To test with another
 version of Homebridge:
 
-    npm install --no-save homebridge@2
+    npm install --no-save homebridge@1.8
     npm test
 
 The GitHub workflow `build.yml` runs the tests with Node.js 22, 24 and 26 and with Homebridge 1.8 and 2.
