@@ -48,6 +48,14 @@
         "default": 60,
         "minimum": 1
       },
+      "pollInterval": {
+        "title": "Poll interval",
+        "description": "Query the lamp in the background every this many seconds (at least 10), so the Home app answers immediately and shows changes made on the SmartControl. 0 turns it off.",
+        "type": "integer",
+        "required": false,
+        "default": 60,
+        "minimum": 0
+      },
       "timeout": {
         "title": "Timeout",
         "description": "Maximum time in milliseconds to wait for each response. Increase it if the Wi-Fi signal is weak.",

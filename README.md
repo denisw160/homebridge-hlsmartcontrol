@@ -18,8 +18,8 @@ This is a private project and not an official product of Juwel.
 ## Requirements
 
 - Juwel HeliaLux SmartControl in the same network as Homebridge (developed with firmware v2.1.0)
-- Homebridge 1.5 or later, including 2.x
-- Node.js 16 or later (automatically tested with 22, 24 and 26)
+- Homebridge 1.8 or later, including 2.x
+- Node.js 22 or later (automatically tested with 22, 24 and 26)
 
 A fixed IP address for the SmartControl is recommended. You can usually assign it in your router.
 
@@ -59,6 +59,7 @@ Restart Homebridge after changing the configuration.
 | `color`     | boolean | `false`  | `false`: simple switch, `true`: light with color and brightness            |
 | `scheduleSwitch` | boolean | `false` | Adds a second switch to return to the schedule, see [below](#return-to-the-schedule) |
 | `duration`  | number  | `60`     | Duration of a change in minutes (1 to 1439), can end up to one minute early |
+| `pollInterval` | number | `60`  | Query the lamp in the background every this many seconds (at least 10), `0` turns it off |
 | `timeout`   | number  | `1000`   | Maximum time in milliseconds to wait for each response of the SmartControl |
 | `serial`    | string  |          | Serial number shown in the Home app, only for information                  |
 | `debug`     | boolean | `false`  | Write all requests and responses to the Homebridge log                     |
@@ -76,8 +77,13 @@ Restart Homebridge after changing the configuration.
 manual mode for this time. After that the lamp returns to the profile which is programmed in the SmartControl. This also
 applies to turning off: the lamp can turn on again after this time.
 
-The lamp is shown as on if at least one LED is on, no matter if by HomeKit or by the programmed profile. The state is
-queried when the Home app asks for it, at most every 5 seconds.
+The lamp is shown as on if at least one LED is on, no matter if by HomeKit or by the programmed profile.
+
+The plugin queries the state in the background every 60 seconds, or as configured with `pollInterval`. The Home app gets
+its answer immediately, even with a weak Wi-Fi signal, and shows changes made by the schedule, on the web page of the
+SmartControl or with a second accessory without being opened again. A single failed query is ignored; the lamp is shown
+as not responding only if no query succeeded for three intervals. With `"pollInterval": 0` the state is queried only
+when the Home app asks for it, at most every 5 seconds.
 
 ### Return to the schedule
 
@@ -124,7 +130,9 @@ of the other one.
    address and the Wi-Fi connection of the SmartControl.
 2. If the log shows `timeout of 1000ms exceeded`, increase `timeout`, for example to `2000`. A common reason is a weak
    Wi-Fi signal, because the SmartControl is often placed inside the cabinet.
-3. Set `debug` to `true`, restart Homebridge and look at the requests in the log.
+3. If the log shows `Unable to query the light` only from time to time, the background query failed once and the next
+   one succeeded. The Home app still shows the last state, you do not need to change anything.
+4. Set `debug` to `true`, restart Homebridge and look at the requests in the log.
 
 **The log shows `The SmartControl did not apply the change`**
 

@@ -1,12 +1,12 @@
 {
   "compilerOptions": {
-    "target": "ES2018", // ~node10
-    "module": "commonjs",
+    "target": "ES2023", // Node.js 22 or newer
+    "module": "node20",
     "lib": [
-      "es2015",
-      "es2016",
-      "es2017",
-      "es2018"
+      "ES2023"
+    ],
+    "types": [
+      "node"
     ],
     "declaration": true,
     "declarationMap": true,
@@ -15,7 +15,8 @@
     "rootDir": "./src",
     "strict": true,
     "esModuleInterop": true,
-    "noImplicitAny": false
+    "noImplicitAny": false,
+    "skipLibCheck": true
   },
   "include": [
     "src/"

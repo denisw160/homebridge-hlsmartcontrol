@@ -5,7 +5,7 @@ The plugin is written in TypeScript. It started as a fork of the
 
 ## Setup
 
-You need Node.js 22.12 or later for development.
+You need Node.js 22.13 or later for development.
 
     npm ci
     npm run build
@@ -37,14 +37,19 @@ Some details of the accessory:
 - HomeKit sends on, hue, saturation and brightness separately. The plugin collects them for 50 ms and sends one change.
 - Requests to the SmartControl never overlap.
 - After a change the plugin checks that the lamp has applied it, because the SmartControl confirms ignored changes too.
-- The state is cached for 5 seconds. After a change it is queried again.
+- The state is queried in the background (`pollInterval`, default 60 seconds) after Homebridge emits
+  `didFinishLaunching`, and the polling stops on `shutdown`. The next query starts after the previous one finished. While
+  HomeKit sends a change, the query is skipped.
+- With polling, requests of the Home app are answered from the cached state. Without a successful query for three
+  intervals they fail with "No Response".
+- Without polling the state is cached for 5 seconds. After a change it is queried again.
 
 ## Tests
 
 `npm test` uses the mockup and the real API of the installed Homebridge, a lamp is not required. To test with another
 version of Homebridge:
 
-    npm install --no-save homebridge@2
+    npm install --no-save homebridge@1.8
     npm test
 
 The GitHub workflow `build.yml` runs the tests with Node.js 22, 24 and 26 and with Homebridge 1.8 and 2.
